@@ -38,9 +38,7 @@ public final class Plugins {
     /** Bare npm package names the app guarantees in the guest server config. */
     private static final String[] NPM_PACKAGES = {
             "@prevalentware/opencode-goal-plugin",
-            "oh-my-opencode-slim",
-            "open-plan-annotator",
-            "opencode-swarm"
+            "open-plan-annotator"
     };
 
     /** Guest path of the bundled local plan-manager plugin. */
@@ -58,9 +56,7 @@ public final class Plugins {
      */
     private static final String[] PACKAGES = {
             "@prevalentware/opencode-goal-plugin",
-            "oh-my-opencode-slim",
             "open-plan-annotator",
-            "opencode-swarm",
             PLAN_MANAGER
     };
 
@@ -69,9 +65,25 @@ public final class Plugins {
      * ship a dedicated ./tui entrypoint (goal-mode.tui, oh-my-opencode-slim:tui).
      */
     private static final String[] TUI_PACKAGES = {
-            "@prevalentware/opencode-goal-plugin",
-            "oh-my-opencode-slim"
+            "@prevalentware/opencode-goal-plugin"
     };
+
+    /** Removed from existing configs: these plugins register the orchestrator
+     * and architect agents, leaving only Build and Plan in the picker. */
+    private static final String[] REMOVED_PACKAGES = {
+            "oh-my-opencode-slim",
+            "opencode-swarm"
+    };
+
+    /** Agents removed from existing configs (Attc Custom and the plugin ones). */
+    private static final String[] STALE_AGENTS = {
+            "attc", "orchestrator", "architect"
+    };
+
+    /** The user's ARGENT agent, seeded from this prompt file. */
+    private static final String ARGENT_ID = "argent";
+    private static final String ARGENT_NAME = "ARGENT";
+    private static final String ARGENT_PROMPT_FILE = "/storage/emulated/0/ARGENT.txt";
 
     static final String SCHEMA = "https://opencode.ai/config.json";
     private static final String REGISTRY = "https://registry.npmjs.org/";
@@ -298,18 +310,39 @@ public final class Plugins {
                 json.put("agent", agents);
                 changed = true;
             }
-            if (!agents.has(AGENT_ID)) {
-                JSONObject agent = new JSONObject();
-                agent.put("description", AGENT_NAME);
-                agent.put("mode", "primary");
-                agent.put("model", PROVIDER_ID + "/" + PROVIDER_MODEL);
-                agent.put("prompt", AGENT_PROMPT);
-                JSONObject permission = new JSONObject();
-                permission.put("edit", "allow");
-                permission.put("bash", "allow");
-                agent.put("permission", permission);
-                agents.put(AGENT_ID, agent);
-                changed = true;
+            // Picky user: only Build, Plan and ARGENT stay in the picker.
+            for (String stale : STALE_AGENTS) {
+                if (agents.has(stale)) {
+                    agents.remove(stale);
+                    changed = true;
+                }
+            }
+            JSONObject v2 = json.optJSONObject("agents");
+            if (v2 != null) {
+                for (String stale : STALE_AGENTS) {
+                    if (v2.has(stale)) {
+                        v2.remove(stale);
+                        changed = true;
+                    }
+                }
+            }
+            if (!agents.has(ARGENT_ID)) {
+                String prompt = readTextFile(new File(ARGENT_PROMPT_FILE));
+                if (prompt != null && !prompt.trim().isEmpty()) {
+                    JSONObject agent = new JSONObject();
+                    agent.put("description", ARGENT_NAME);
+                    agent.put("mode", "primary");
+                    agent.put("prompt", prompt);
+                    JSONObject permission = new JSONObject();
+                    permission.put("edit", "allow");
+                    permission.put("bash", "allow");
+                    agent.put("permission", permission);
+                    agents.put(ARGENT_ID, agent);
+                    changed = true;
+                }
+            }
+            if (agents.length() == 0) {
+                json.remove("agent");
             }
 
             if (changed) {
@@ -370,7 +403,21 @@ public final class Plugins {
                     added.add(pkg);
                 }
             }
-            if (!added.isEmpty()) {
+            boolean removed = false;
+            for (int i = array.length() - 1; i >= 0; i--) {
+                Object entry = array.opt(i);
+                String name = entry instanceof String ? (String) entry
+                        : entry instanceof JSONObject
+                        ? ((JSONObject) entry).optString("package", "") : "";
+                for (String gone : REMOVED_PACKAGES) {
+                    if (gone.equals(name)) {
+                        array.remove(i);
+                        removed = true;
+                        break;
+                    }
+                }
+            }
+            if (!added.isEmpty() || removed) {
                 writeConfig(cli, json);
             }
             Logger.i("plugins: tui ready entries=" + array.length()
@@ -738,12 +785,43 @@ public final class Plugins {
                 added.add(pkg);
             }
         }
+        boolean removed = false;
+        for (int i = array.length() - 1; i >= 0; i--) {
+            Object entry = array.opt(i);
+            String name = entry instanceof String ? (String) entry
+                    : entry instanceof JSONObject
+                    ? ((JSONObject) entry).optString("package", "") : "";
+            for (String gone : REMOVED_PACKAGES) {
+                if (gone.equals(name)) {
+                    array.remove(i);
+                    removed = true;
+                    break;
+                }
+            }
+        }
 
-        if (!added.isEmpty()) {
+        if (!added.isEmpty() || removed) {
             writeConfig(config, json);
         }
         Logger.i("plugins: config ready entries=" + array.length()
                 + " added=" + (added.isEmpty() ? "none" : join(added)));
+    }
+
+    private static String readTextFile(File file) {
+        if (file == null || !file.isFile()) {
+            return null;
+        }
+        try (InputStream in = new FileInputStream(file)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+            }
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private static boolean contains(JSONArray array, String pkg) {
