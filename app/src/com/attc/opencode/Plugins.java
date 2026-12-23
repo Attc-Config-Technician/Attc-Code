@@ -77,7 +77,7 @@ public final class Plugins {
 
     /** Agents removed from existing configs (Attc Custom and the plugin ones). */
     private static final String[] STALE_AGENTS = {
-            "attc", "orchestrator", "architect"
+            "attc", "orchestrator", "architect", "argent"
     };
 
     /** The user's ARGENT agent, seeded from this prompt file. */
@@ -143,6 +143,11 @@ public final class Plugins {
             Logger.i("skills: install failed " + e);
         }
         try {
+            deployArgentAsset(ctx, rootfs);
+        } catch (Exception e) {
+            Logger.i("agents: argent asset failed " + e);
+        }
+        try {
             File dir = new File(new File(new File(new File(rootfs, "root"), ".config"),
                     "opencode"), "plugins/plan-manager");
             File marker = new File(dir, PLAN_MANAGER_MARKER);
@@ -164,6 +169,58 @@ public final class Plugins {
             Logger.i("plugins: local plan-manager installed");
         } catch (Exception e) {
             Logger.i("plugins: local plan-manager failed " + e);
+        }
+    }
+
+    /** Copies the bundled ARGENT agent (V2 markdown) into the guest. */
+    private static void deployArgentAsset(Context ctx, File rootfs) throws IOException {
+        File dir = new File(new File(new File(new File(rootfs, "root"), ".config"),
+                "opencode"), "agents");
+        if (!dir.exists() && !dir.mkdirs() && !dir.exists()) {
+            return;
+        }
+        InputStream in = ctx.getAssets().open("agents/argent.md");
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        try (InputStream stream = in) {
+            byte[] chunk = new byte[8192];
+            int n;
+            while ((n = stream.read(chunk)) > 0) {
+                buffer.write(chunk, 0, n);
+            }
+        }
+        String asset = new String(buffer.toByteArray(), StandardCharsets.UTF_8);
+        File out = new File(dir, "argent.md");
+        if (asset.equals(readTextFile(out))) {
+            return;
+        }
+        writeText(out, asset);
+        Logger.i("agents: argent.md installed from assets");
+    }
+
+    /** Refreshes argent.md from the shared ARGENT.txt when the app can read it. */
+    private static void ensureArgentPrompt(File rootfs) {
+        try {
+            String prompt = readTextFile(new File(Setup.STORAGE_DIR, "ARGENT.txt"));
+            if (prompt == null || prompt.trim().isEmpty()) {
+                prompt = readTextFile(new File("/storage/emulated/0/ARGENT.txt"));
+            }
+            if (prompt == null || prompt.trim().isEmpty()) {
+                return;
+            }
+            File dir = new File(new File(new File(new File(rootfs, "root"), ".config"),
+                    "opencode"), "agents");
+            if (!dir.exists() && !dir.mkdirs() && !dir.exists()) {
+                return;
+            }
+            File out = new File(dir, "argent.md");
+            String doc = "---\ndescription: ARGENT\nmode: primary\n---\n\n" + prompt;
+            if (doc.equals(readTextFile(out))) {
+                return;
+            }
+            writeText(out, doc);
+            Logger.i("agents: argent.md refreshed from ARGENT.txt");
+        } catch (Exception e) {
+            Logger.i("agents: argent refresh failed " + e);
         }
     }
 
@@ -248,12 +305,14 @@ public final class Plugins {
                 if (jsonc.exists()) {
                     ensureJsonc(jsonc);
                     ensureProviderJsonc(jsonc);
+                    ensureArgentPrompt(rootfs);
                     return;
                 }
                 JSONObject fresh = new JSONObject();
                 fresh.put("$schema", SCHEMA);
                 fresh.put("plugins", new JSONArray());
                 ensureMerged(config, fresh);
+                ensureArgentPrompt(rootfs);
                 return;
             }
 
@@ -266,6 +325,7 @@ public final class Plugins {
             }
             ensureMerged(config, json);
             ensureProvider(config, json);
+            ensureArgentPrompt(rootfs);
         } catch (Exception e) {
             Logger.i("plugins: config parse failed");
         }
@@ -326,21 +386,8 @@ public final class Plugins {
                     }
                 }
             }
-            if (!agents.has(ARGENT_ID)) {
-                String prompt = readTextFile(new File(ARGENT_PROMPT_FILE));
-                if (prompt != null && !prompt.trim().isEmpty()) {
-                    JSONObject agent = new JSONObject();
-                    agent.put("description", ARGENT_NAME);
-                    agent.put("mode", "primary");
-                    agent.put("prompt", prompt);
-                    JSONObject permission = new JSONObject();
-                    permission.put("edit", "allow");
-                    permission.put("bash", "allow");
-                    agent.put("permission", permission);
-                    agents.put(ARGENT_ID, agent);
-                    changed = true;
-                }
-            }
+            // ARGENT is a V2 markdown agent: ~/.config/opencode/agents/argent.md
+            // (written by deployArgentAsset / ensureArgentPrompt), not a JSON entry.
             if (agents.length() == 0) {
                 json.remove("agent");
             }
