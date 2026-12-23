@@ -95,6 +95,12 @@ public final class ControlCenter {
         box.addView(item(a, "Manage skills (" + skillNames().size() + ")…",
                 v -> showSkills(a)));
 
+        section(a, box, "Agents");
+        box.addView(item(a, "Manage agents (" + agentNames(a).size() + ")…",
+                v -> showAgents(a)));
+        note(a, box, "Custom opencode agents (primary/subagent) with a prompt "
+                + "imported from a shared file like ARGENT.txt.");
+
         section(a, box, "MCP servers");
         box.addView(item(a, "Manage MCP servers (" + mcpNames(a).size() + ")…",
                 v -> showMcp(a)));
@@ -459,6 +465,118 @@ public final class ControlCenter {
                     syncSkills(a);
                     Logger.i("control: skill created " + slug);
                     showSkills(a);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    // ----------------------------------------------------------------- agents
+
+    private static List<String> agentNames(Context c) {
+        List<String> names = new ArrayList<>();
+        JSONObject agents = readConfig(c).optJSONObject("agent");
+        if (agents == null) {
+            return names;
+        }
+        java.util.Iterator<String> it = agents.keys();
+        while (it.hasNext()) {
+            names.add(it.next());
+        }
+        return names;
+    }
+
+    private static void showAgents(final Activity a) {
+        LinearLayout box = column(a);
+        List<String> names = agentNames(a);
+        if (names.isEmpty()) {
+            note(a, box, "No custom agents yet.");
+        }
+        for (final String name : names) {
+            box.addView(item(a, name, v -> new AlertDialog.Builder(a)
+                    .setTitle("Delete agent " + name + "?")
+                    .setPositiveButton("Delete", (d, w) -> {
+                        JSONObject root = readConfig(a);
+                        JSONObject agents = root.optJSONObject("agent");
+                        if (agents != null) {
+                            agents.remove(name);
+                            writeConfig(a, root);
+                        }
+                        Toast.makeText(a, "Agent deleted", Toast.LENGTH_SHORT).show();
+                        showAgents(a);
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show()));
+        }
+        box.addView(item(a, "+ Add agent", v -> showNewAgent(a)));
+        showDialog(a, "Agents (" + names.size() + ")", box);
+    }
+
+    private static void showNewAgent(final Activity a) {
+        LinearLayout box = column(a);
+        final EditText name = new EditText(a);
+        name.setHint("Agent id (e.g. argent)");
+        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        box.addView(name);
+        final EditText desc = new EditText(a);
+        desc.setHint("Description (e.g. ARGENT)");
+        desc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        box.addView(desc);
+        final EditText promptFile = new EditText(a);
+        promptFile.setHint("Prompt file (e.g. /storage/emulated/0/ARGENT.txt)");
+        promptFile.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        promptFile.setText("/storage/emulated/0/ARGENT.txt");
+        box.addView(promptFile);
+        final EditText model = new EditText(a);
+        model.setHint("Model (optional, e.g. attc-custom/deepseek-v4.1-flash)");
+        model.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        box.addView(model);
+        final CheckBox primary = check(a, "Primary agent (shown in the agent picker)", true);
+        box.addView(primary);
+        note(a, box, "The prompt is read from the file when the agent is created "
+                + "and written into opencode.json as agent.<id>. "
+                + "Permissions: edit allow, bash allow.");
+        new AlertDialog.Builder(a)
+                .setTitle("New agent")
+                .setView(new ScrollView(a) {{ addView(box); }})
+                .setPositiveButton("Create", (d, w) -> {
+                    String id = slug(name.getText().toString().trim());
+                    if (id.isEmpty()) {
+                        Toast.makeText(a, "Name required", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    String prompt = readFile(new File(promptFile.getText().toString().trim()));
+                    if (prompt == null || prompt.trim().isEmpty()) {
+                        Toast.makeText(a, "Prompt file not readable", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    try {
+                        JSONObject root = readConfig(a);
+                        JSONObject agents = root.optJSONObject("agent");
+                        if (agents == null) {
+                            agents = new JSONObject();
+                        }
+                        JSONObject agent = new JSONObject();
+                        String d2 = desc.getText().toString().trim();
+                        agent.put("description", d2.isEmpty() ? id : d2);
+                        agent.put("mode", primary.isChecked() ? "primary" : "subagent");
+                        agent.put("prompt", prompt);
+                        String modelText = model.getText().toString().trim();
+                        if (!modelText.isEmpty()) {
+                            agent.put("model", modelText);
+                        }
+                        JSONObject permission = new JSONObject();
+                        permission.put("edit", "allow");
+                        permission.put("bash", "allow");
+                        agent.put("permission", permission);
+                        agents.put(id, agent);
+                        root.put("agent", agents);
+                        writeConfig(a, root);
+                        Toast.makeText(a, "Agent " + id + " created", Toast.LENGTH_SHORT).show();
+                        Logger.i("control: agent created " + id);
+                    } catch (Exception e) {
+                        Toast.makeText(a, "Failed: " + e, Toast.LENGTH_LONG).show();
+                    }
+                    showAgents(a);
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
