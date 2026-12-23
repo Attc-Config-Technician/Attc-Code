@@ -3,6 +3,26 @@
 All notable changes to Attc Code are documented here. Versions follow the
 `versionName` shipped in the APK; `versionCode` is in parentheses.
 
+## 5.23.0 (92) — 2026-12-23
+
+- **Attc Control panel.** New Settings page with phone-control switches
+  (master enable, Shizuku status, per-family tool toggles: apps, UI, input,
+  screen, shell), execution rules (deny list enforced on `attc-ctl` and
+  `android_shell`) and data masking for tool responses.
+- The policy is mirrored to `/root/attc/control.json`; `android-mcp.py`
+  filters `tools/list`, refuses disabled tools and masks secrets
+  (API keys, tokens) before they reach the model.
+- **Custom provider.** Configure an OpenAI-compatible provider (name, base
+  URL, API key, model) from the UI; it is written into opencode.json as
+  `provider.<id>` + `model` and removed when disabled.
+- **Skills manager.** Create, list and delete skills (SKILL.md folders)
+  under the shared folder; they are synced to opencode and Claude Code.
+- **MCP servers editor.** Add/remove custom MCP servers in opencode.json
+  (`mcp.servers.<name>`, type local).
+- **Terminal font size** setting added to the Control panel.
+- `VoiceBridge` now refuses attc-ctl requests when control is disabled or
+  the command matches an execution rule.
+
 ## 5.22.0 (91) — 2026-11-25
 
 - **Sound from every CLI, not only the shims.** ALSA's default PCM now points
