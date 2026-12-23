@@ -3,6 +3,18 @@
 All notable changes to Attc Code are documented here. Versions follow the
 `versionName` shipped in the APK; `versionCode` is in parentheses.
 
+## 5.23.4 (96) — 2026-12-23
+
+- **Agents: only Build, Plan and ARGENT.** The plugin entries that register
+  the orchestrator and architect agents are dropped and removed from
+  existing opencode.json/cli.json; the Attc Custom (`attc`) agent is removed
+  too. An `argent` primary agent is seeded from
+  `/storage/emulated/0/ARGENT.txt` when that file exists.
+- **Reverse-engineering MCP server** (`re-mcp.py`, registered as MCP `re`):
+  `re_apk_list`, `re_apk_extract`, `re_dex_classes`, `re_dex_strings`,
+  `re_tools`, `re_smali_disasm`, `re_smali_asm`, `re_run`.
+- **New bundled skill** `smali-modding` (apktool/smali/apksigner workflow).
+
 ## 5.23.3 (95) — 2026-12-23
 
 - **Agents manager** in the Control Center: list/create/delete custom
