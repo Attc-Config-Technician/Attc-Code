@@ -516,6 +516,7 @@ public final class VoiceBridge {
         org.json.JSONObject re = new org.json.JSONObject();
         re.put("type", "local");
         re.put("disabled", false);
+        re.put("timeout", mcpTimeout());
         org.json.JSONArray command = new org.json.JSONArray();
         command.put("python3");
         command.put("/root/attc/re-mcp.py");
@@ -523,10 +524,19 @@ public final class VoiceBridge {
         return re;
     }
 
+    /** Cold python under proot is slow: give startup 30 s and calls 120 s. */
+    private static org.json.JSONObject mcpTimeout() throws Exception {
+        org.json.JSONObject timeout = new org.json.JSONObject();
+        timeout.put("startup", 30000);
+        timeout.put("execution", 120000);
+        return timeout;
+    }
+
     private static org.json.JSONObject mcpAndroid() throws Exception {
         org.json.JSONObject android = new org.json.JSONObject();
         android.put("type", "local");
         android.put("disabled", false);
+        android.put("timeout", mcpTimeout());
         org.json.JSONArray command = new org.json.JSONArray();
         command.put("python3");
         command.put("/root/attc/android-mcp.py");
