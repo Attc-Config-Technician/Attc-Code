@@ -74,7 +74,7 @@ public final class MainActivity extends Activity implements Hub.Listener {
     private static final int REQ_VOICE_MIC = 4714;
     private static final String PERM_RECORD_AUDIO = "android.permission.RECORD_AUDIO";
     private static final String[] VOICE_CLIS =
-            {"opencode", "claude", "agy", "codex", "kimi", "attc"};
+            {"opencode", "claude", "agy", "codex", "kimi"};
 
     // The local android.jar is API 28, so newer constants are declared here.
     private static final int API_Q = 29;
@@ -132,6 +132,7 @@ public final class MainActivity extends Activity implements Hub.Listener {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        Control.sync(this);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         buildUi();
         ShizukuHelper.init(this, (status, available, granted) -> {
@@ -737,8 +738,7 @@ public final class MainActivity extends Activity implements Hub.Listener {
         String[][] options = {
                 {"opencode", "Attc Code"}, {"claude", "Claude Code"},
                 {"agy", "Antigravity"}, {"codex", "Codex"},
-                {"kimi", "Kimi Code"}, {"attc", "Attc Custom"},
-                {"terminal", "Ubuntu terminal"}};
+                {"kimi", "Kimi Code"}, {"terminal", "Ubuntu terminal"}};
         for (String[] option : options) {
             Session running = Hub.findByCli(option[0]);
             String detail = running != null ? "running - tap to switch"
@@ -828,9 +828,6 @@ public final class MainActivity extends Activity implements Hub.Listener {
         }
         if ("kimi".equals(cli)) {
             return CliLogo.KIMI;
-        }
-        if ("attc".equals(cli)) {
-            return CliLogo.CUSTOM;
         }
         if ("terminal".equals(cli)) {
             return CliLogo.TERMINAL;
@@ -1218,6 +1215,9 @@ public final class MainActivity extends Activity implements Hub.Listener {
         fakeVpnIpText.setTextColor(0xFF7D8B99);
         fakeVpnIpText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         box.addView(fakeVpnIpText);
+
+        box.addView(item("Centre de contrôle (téléphone, modèle, skills, MCP)…",
+                v -> ControlCenter.show(this)));
 
         box.addView(item("Advanced…", v -> showAdvancedSettings()));
 
