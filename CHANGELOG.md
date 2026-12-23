@@ -3,6 +3,75 @@
 All notable changes to Attc Code are documented here. Versions follow the
 `versionName` shipped in the APK; `versionCode` is in parentheses.
 
+## 5.23.5 (97) — 2026-12-23
+
+- **ARGENT as a V2 agent file.** opencode 2.6.x ignores the legacy `agent`
+  JSON block, so ARGENT is now written as
+  `~/.config/opencode/agents/argent.md` (frontmatter description + mode
+  primary, body = prompt) from the bundled `agents/argent.md` asset, and
+  refreshed from `/storage/emulated/0/ARGENT.txt` when readable.
+- **MCP startup timeout**: both local MCP servers (`android`, `re`) now set
+  `timeout.startup=30000` and `timeout.execution=120000` so slow python
+  startup under proot no longer shows "MCP failed".
+
+## 5.23.4 (96) — 2026-12-23
+
+- **Agents: only Build, Plan and ARGENT.** The plugin entries that register
+  the orchestrator and architect agents are dropped and removed from
+  existing opencode.json/cli.json; the Attc Custom (`attc`) agent is removed
+  too. An `argent` primary agent is seeded from
+  `/storage/emulated/0/ARGENT.txt` when that file exists.
+- **Reverse-engineering MCP server** (`re-mcp.py`, registered as MCP `re`):
+  `re_apk_list`, `re_apk_extract`, `re_dex_classes`, `re_dex_strings`,
+  `re_tools`, `re_smali_disasm`, `re_smali_asm`, `re_run`.
+- **New bundled skill** `smali-modding` (apktool/smali/apksigner workflow).
+
+## 5.23.3 (95) — 2026-12-23
+
+- **Agents manager** in the Control Center: list/create/delete custom
+  opencode agents (`agent.<id>` in opencode.json). The prompt is imported
+  from a shared file (default `/storage/emulated/0/ARGENT.txt`), with
+  optional model and primary/subagent mode. Recreates ARGENT in one tap.
+
+## 5.23.2 (94) — 2026-12-23
+
+- Restores the upstream Attc Custom provider/agent and the storage fixes that
+  5.23.1 had overwritten (MainActivity and TerminalService rebuilt on top of
+  commit 204fb100), with the Control Center, model discovery and English
+  translations re-applied.
+
+## 5.23.1 (93) — 2026-12-23
+
+- **Control Center is a real screen now.** New `ControlCenterActivity` opens
+  full screen from Settings instead of a dialog, with the same sections:
+  Android control, model provider, skills, MCP servers and terminal.
+- **English UI.** The Control Center page is fully English and the remaining
+  Turkish strings in Settings, the overlay, updater and voice prompts were
+  translated too.
+- **Load models from API.** The custom provider dialog queries
+  `{base}/models` (OpenAI-compatible, with the API key) and lists every
+  model id for one-tap selection.
+
+## 5.23.0 (92) — 2026-12-23
+
+- **Attc Control panel.** New Settings page with phone-control switches
+  (master enable, Shizuku status, per-family tool toggles: apps, UI, input,
+  screen, shell), execution rules (deny list enforced on `attc-ctl` and
+  `android_shell`) and data masking for tool responses.
+- The policy is mirrored to `/root/attc/control.json`; `android-mcp.py`
+  filters `tools/list`, refuses disabled tools and masks secrets
+  (API keys, tokens) before they reach the model.
+- **Custom provider.** Configure an OpenAI-compatible provider (name, base
+  URL, API key, model) from the UI; it is written into opencode.json as
+  `provider.<id>` + `model` and removed when disabled.
+- **Skills manager.** Create, list and delete skills (SKILL.md folders)
+  under the shared folder; they are synced to opencode and Claude Code.
+- **MCP servers editor.** Add/remove custom MCP servers in opencode.json
+  (`mcp.servers.<name>`, type local).
+- **Terminal font size** setting added to the Control panel.
+- `VoiceBridge` now refuses attc-ctl requests when control is disabled or
+  the command matches an execution rule.
+
 ## 5.22.0 (91) — 2026-11-25
 
 - **Sound from every CLI, not only the shims.** ALSA's default PCM now points

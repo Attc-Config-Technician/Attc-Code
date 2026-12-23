@@ -98,6 +98,9 @@ final class SessionStore {
         if ("kimi".equals(cli)) {
             return "Kimi";
         }
+        if ("attc".equals(cli)) {
+            return "Attc Custom";
+        }
         return "Attc Code";
     }
 

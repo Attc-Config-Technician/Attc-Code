@@ -47,7 +47,7 @@ import android.widget.Toast;
  * Collapsed state is an animated sleepy logo: closed eyes, a small mouth and
  * a falling drool drop. Tapping the logo opens a live panel with the active
  * session, the last output lines and a prompt input. The logo never hides on
- * tap; only the explicit Gizle action removes it. Long press opens a mini
+ * tap; only the explicit Hide action removes it. Long press opens a mini
  * menu next to the logo and the logo can be dragged anywhere. The user picks
  * the window transparency in Settings (overlay_alpha).
  */
@@ -452,11 +452,11 @@ public final class OverlayService extends Service {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(6), dp(6), dp(6), dp(6));
         box.setBackground(rounded(0xF20B0F14, dp(12), 0xFF00E5A0));
-        box.addView(menuItem("Canlı panel", v -> {
+        box.addView(menuItem("Live panel", v -> {
             hideMenu();
             expand();
         }));
-        box.addView(menuItem("Gizle", v -> {
+        box.addView(menuItem("Hide", v -> {
             hideMenu();
             hideBubble();
         }));
@@ -523,7 +523,7 @@ public final class OverlayService extends Service {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = new TextView(this);
-        title.setText("Attc Code • canlı");
+        title.setText("Attc Code • live");
         title.setTextColor(0xFFE6EDF3);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14 * textScale());
         title.setTypeface(Typeface.DEFAULT_BOLD);
@@ -571,7 +571,7 @@ public final class OverlayService extends Service {
         row.addView(promptView, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         TextView send = new TextView(this);
-        send.setText("Gönder");
+        send.setText("Send");
         send.setTextColor(0xFF00E5A0);
         send.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13 * textScale());
         send.setTypeface(Typeface.DEFAULT_BOLD);
@@ -584,9 +584,9 @@ public final class OverlayService extends Service {
         options.setOrientation(LinearLayout.HORIZONTAL);
         options.setGravity(Gravity.CENTER_VERTICAL);
         options.setPadding(0, dp(8), 0, 0);
-        options.addView(optionButton("Gizle", v -> hideBubble()));
+        options.addView(optionButton("Hide", v -> hideBubble()));
         options.addView(optionButton("Kapat", v -> stopSelf()));
-        alphaButton = optionButton("Saydamlık: %" + alpha, v -> cycleAlpha());
+        alphaButton = optionButton("Transparency: %" + alpha, v -> cycleAlpha());
         options.addView(alphaButton);
         box.addView(options);
 
@@ -655,13 +655,13 @@ public final class OverlayService extends Service {
         } else {
             String state = session.label();
             if (workMode == MODE_WORK) {
-                state = state + " • çalışıyor • " + elapsed(session.cliStartedAt());
+                state = state + " • working • " + elapsed(session.cliStartedAt());
             } else if (workMode == MODE_DONE) {
-                state = state + " • bitti ✓";
+                state = state + " • done ✓";
             } else if (session.cliRunning()) {
-                state = state + " • çalışıyor • " + elapsed(session.cliStartedAt());
+                state = state + " • working • " + elapsed(session.cliStartedAt());
             } else {
-                state = state + " • hazır";
+                state = state + " • ready";
             }
             statusView.setText(state);
         }
@@ -719,7 +719,7 @@ public final class OverlayService extends Service {
 
     private String lastLine(String text) {
         if (text == null || text.isEmpty()) {
-            return "Henüz çıktı yok";
+            return "No output yet";
         }
         String[] lines = text.split("\n");
         for (int i = lines.length - 1; i >= 0; i--) {
@@ -728,7 +728,7 @@ public final class OverlayService extends Service {
                 return shorten(line);
             }
         }
-        return "Henüz çıktı yok";
+        return "No output yet";
     }
 
     private String cleanLine(String line) {
@@ -777,8 +777,8 @@ public final class OverlayService extends Service {
     private void createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel channel = new NotificationChannel(
-                    CHANNEL, "Attc Code canlı aktivite", NotificationManager.IMPORTANCE_LOW);
-            channel.setDescription("Uçan mascot ve oturum durumu");
+                    CHANNEL, "Attc Code live activity", NotificationManager.IMPORTANCE_LOW);
+            channel.setDescription("Floating mascot and session status");
             channel.setShowBadge(false);
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm != null) {
@@ -794,15 +794,15 @@ public final class OverlayService extends Service {
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, CHANNEL)
                 : new Notification.Builder(this);
-        builder.setContentTitle("Attc Code canlı aktivite")
+        builder.setContentTitle("Attc Code live activity")
                 .setContentText(visible
-                        ? "Mascot açık; dokununca panel açılır."
+                        ? "Mascot shown; tap to open the panel."
                         : "Mascot gizli; oturum devam ediyor.")
                 .setSmallIcon(android.R.drawable.ic_menu_view)
                 .setOngoing(true)
                 .setContentIntent(content);
         builder.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_view,
-                visible ? "Gizle" : "Göster",
+                visible ? "Hide" : "Show",
                 PendingIntent.getService(this, 1,
                         new Intent(this, OverlayService.class).setAction(
                                 visible ? ACTION_HIDE : ACTION_SHOW),

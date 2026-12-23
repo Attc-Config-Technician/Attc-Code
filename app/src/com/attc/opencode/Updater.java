@@ -79,11 +79,11 @@ public final class Updater {
                 SharedPreferences prefs = app.getSharedPreferences("settings", Context.MODE_PRIVATE);
                 prefs.edit().putLong(PREF_LAST, System.currentTimeMillis()).apply();
                 if (version.isEmpty()) {
-                    message = "GitHub sürüm bilgisi bulunamadı.";
+                    message = "GitHub release info not found.";
                 } else if (compare(version, current) <= 0) {
                     prefs.edit().remove(PREF_AVAILABLE).remove(PREF_URL)
                             .remove(PREF_DIGEST).remove(PREF_VERSION).apply();
-                    message = "Attc Code güncel: " + current;
+                    message = "Attc Code is up to date: " + current;
                     Logger.i("update: up to date current=" + current + " latest=" + version);
                 } else {
                     JSONArray assets = release.optJSONArray("assets");
@@ -102,14 +102,14 @@ public final class Updater {
                         }
                     }
                     if (apk == null) {
-                        message = "Yeni sürüm var ama APK bulunamadı: " + version;
+                        message = "New version found but no APK: " + version;
                     } else {
                         available = true;
                         prefs.edit().putString(PREF_AVAILABLE, version)
                                 .putString(PREF_URL, apk.optString("browser_download_url", ""))
                                 .putString(PREF_DIGEST, apk.optString("digest", ""))
                                 .putString(PREF_VERSION, version).apply();
-                        message = "Yeni sürüm hazır: " + version;
+                        message = "New version ready: " + version;
                         Logger.i("update: available=" + version + " current=" + current);
                         notifyUpdate(app, version, true);
                         if (prefs.getBoolean(PREF_AUTO, true) && !hasActiveSession()) {
@@ -118,7 +118,7 @@ public final class Updater {
                     }
                 }
             } catch (Throwable t) {
-                message = "Güncelleme kontrolü başarısız: " + t;
+                message = "Update check failed: " + t;
                 Logger.i("update: check failed " + t);
             }
             if (listener != null) {
@@ -138,7 +138,7 @@ public final class Updater {
             notifyUpdate(app, prefs.getString(PREF_AVAILABLE, "bilinmeyen"), false);
             return;
         }
-        notifyText(app, "Güncelleme indiriliyor", "APK indiriliyor ve doğrulanıyor...");
+        notifyText(app, "Downloading update", "Downloading and verifying APK...");
         Thread thread = new Thread(() -> {
             File apk = new File(app.getCacheDir(), "attc-update.apk");
             try {
@@ -147,14 +147,14 @@ public final class Updater {
                 if (digest != null && digest.startsWith("sha256:")) {
                     String actual = sha256(apk);
                     if (!digest.substring(7).equalsIgnoreCase(actual)) {
-                        throw new SecurityException("APK özeti uyuşmuyor");
+                        throw new SecurityException("APK digest mismatch");
                     }
                 }
                 verifyApk(app, apk);
                 install(app, apk);
             } catch (Throwable t) {
                 Logger.i("update: download/verify failed " + t);
-                notifyText(app, "Güncelleme başarısız", String.valueOf(t.getMessage()));
+                notifyText(app, "Update failed", String.valueOf(t.getMessage()));
             }
         }, "update-download");
         thread.setDaemon(true);
@@ -174,9 +174,9 @@ public final class Updater {
 
     public static void notifyInstallResult(Context context, int status, String message) {
         String text = status == PackageInstaller.STATUS_SUCCESS
-                ? "Attc Code güncellendi. Uygulamayı açabilirsiniz."
-                : "Kurulum tamamlanamadı: " + message;
-        notifyText(context, "Attc Code güncelleme", text);
+                ? "Attc Code updated. You can open the app."
+                : "Install failed: " + message;
+        notifyText(context, "Attc Code update", text);
     }
 
     private static void verifyApk(Context context, File apk) throws Exception {
@@ -187,7 +187,7 @@ public final class Updater {
             info = pm.getPackageArchiveInfo(apk.getAbsolutePath(),
                     PackageManager.GET_SIGNING_CERTIFICATES);
             if (info == null || info.signingInfo == null) {
-                throw new SecurityException("APK imzası okunamadı");
+                throw new SecurityException("Could not read APK signature");
             }
             SigningInfo signing = info.signingInfo;
             signatures = signing.getApkContentsSigners();
@@ -197,17 +197,17 @@ public final class Updater {
             signatures = info == null ? null : info.signatures;
         }
         if (info == null || !context.getPackageName().equals(info.packageName)) {
-            throw new SecurityException("APK paketi uyuşmuyor");
+            throw new SecurityException("APK package does not match");
         }
         if (signatures == null || signatures.length == 0) {
-            throw new SecurityException("APK imzası yok");
+            throw new SecurityException("APK is not signed");
         }
         if (!EXPECTED_CERT.equals(sha256(signatures[0].toByteArray()))) {
-            throw new SecurityException("APK imzası Attc Code ile uyuşmuyor");
+            throw new SecurityException("APK signature does not match Attc Code");
         }
         PackageInfo current = pm.getPackageInfo(context.getPackageName(), 0);
         if (info.versionCode <= current.versionCode) {
-            throw new SecurityException("APK sürümü daha yeni değil");
+            throw new SecurityException("APK version is not newer");
         }
         Logger.i("update: verified package=" + info.packageName
                 + " versionCode=" + info.versionCode);
@@ -248,7 +248,7 @@ public final class Updater {
         PendingIntent pending = PendingIntent.getBroadcast(context, 42, result, flags);
         session.commit(pending.getIntentSender());
         Logger.i("update: install committed");
-        notifyText(context, "Attc Code güncelleme", "Android kurulum onayı açılıyor...");
+        notifyText(context, "Attc Code update", "Opening Android install confirmation...");
     }
 
     private static void download(String url, File target) throws Exception {
@@ -270,7 +270,7 @@ public final class Updater {
             while ((read = in.read(buffer)) > 0) {
                 total += read;
                 if (total > 200L * 1024L * 1024L) {
-                    throw new SecurityException("APK çok büyük");
+                    throw new SecurityException("APK too large");
                 }
                 out.write(buffer, 0, read);
             }
@@ -373,16 +373,16 @@ public final class Updater {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(context, CHANNEL)
                 : new Notification.Builder(context);
-        b.setContentTitle("Attc Code " + version + " hazır")
+        b.setContentTitle("Attc Code " + version + " ready")
                 .setContentText(hasActiveSession()
-                        ? "Aktif oturum var; kurulum için uygulamayı açın."
-                        : "İndirmek ve kurmak için dokunun.")
+                        ? "A session is active; open the app to install."
+                        : "Tap to download and install.")
                 .setSmallIcon(android.R.drawable.stat_sys_download_done)
                 .setAutoCancel(true)
                 .setContentIntent(content);
         if (actionable) {
             b.addAction(new Notification.Action.Builder(android.R.drawable.stat_sys_download,
-                    "İndir ve kur", content).build());
+                    "Download and install", content).build());
         }
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) {
@@ -410,8 +410,8 @@ public final class Updater {
     private static void createChannel(Context context) {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel channel = new NotificationChannel(
-                    CHANNEL, "Attc Code güncellemeleri", NotificationManager.IMPORTANCE_DEFAULT);
-            channel.setDescription("GitHub sürüm kontrolü ve kurulum bildirimleri");
+                    CHANNEL, "Attc Code updates", NotificationManager.IMPORTANCE_DEFAULT);
+            channel.setDescription("GitHub release checks and install notifications");
             NotificationManager nm = context.getSystemService(NotificationManager.class);
             if (nm != null) {
                 nm.createNotificationChannel(channel);

@@ -48,6 +48,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ControlCenterActivity"
+            android:exported="false"
+            android:label="Control Center" />
+
         <service
             android:name=".TerminalService"
             android:exported="false"

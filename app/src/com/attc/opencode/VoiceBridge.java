@@ -382,6 +382,7 @@ public final class VoiceBridge {
             File home = new File(root, "root");
             File mcp = new File(Setup.STORAGE_DIR, "android-mcp.py");
             copyAsset(context, "android-mcp.py", mcp);
+            copyAsset(context, "re-mcp.py", new File(Setup.STORAGE_DIR, "re-mcp.py"));
             mergeMcpConfig(new File(home, ".config/opencode/opencode.json"));
             File bin = new File(home, ".local/bin");
             if (!bin.exists() && !bin.mkdirs()) {
@@ -493,6 +494,8 @@ public final class VoiceBridge {
                 mcp.put("servers", servers);
             }
             servers.put("android", mcpAndroid());
+            mcp.remove("re");
+            servers.put("re", mcpRe());
             writeText(config, root.toString(2));
             Logger.i("mcp: config merged " + config);
         } catch (Throwable t) {
@@ -503,15 +506,37 @@ public final class VoiceBridge {
     private static org.json.JSONObject mcpSection() throws Exception {
         org.json.JSONObject servers = new org.json.JSONObject();
         servers.put("android", mcpAndroid());
+        servers.put("re", mcpRe());
         org.json.JSONObject mcp = new org.json.JSONObject();
         mcp.put("servers", servers);
         return mcp;
+    }
+
+    private static org.json.JSONObject mcpRe() throws Exception {
+        org.json.JSONObject re = new org.json.JSONObject();
+        re.put("type", "local");
+        re.put("disabled", false);
+        re.put("timeout", mcpTimeout());
+        org.json.JSONArray command = new org.json.JSONArray();
+        command.put("python3");
+        command.put("/root/attc/re-mcp.py");
+        re.put("command", command);
+        return re;
+    }
+
+    /** Cold python under proot is slow: give startup 30 s and calls 120 s. */
+    private static org.json.JSONObject mcpTimeout() throws Exception {
+        org.json.JSONObject timeout = new org.json.JSONObject();
+        timeout.put("startup", 30000);
+        timeout.put("execution", 120000);
+        return timeout;
     }
 
     private static org.json.JSONObject mcpAndroid() throws Exception {
         org.json.JSONObject android = new org.json.JSONObject();
         android.put("type", "local");
         android.put("disabled", false);
+        android.put("timeout", mcpTimeout());
         org.json.JSONArray command = new org.json.JSONArray();
         command.put("python3");
         command.put("/root/attc/android-mcp.py");
@@ -633,6 +658,21 @@ public final class VoiceBridge {
         }
         command = command.trim();
         Logger.i("voice: ctl$ " + truncate(command, 400));
+        if (!Control.enabled(appContext)) {
+            writeResult(dir, id,
+                    "attc-ctl: Android control is disabled in Attc Code settings\n");
+            req.delete();
+            go.delete();
+            return;
+        }
+        String denied = Control.deniedRule(appContext, command);
+        if (denied != null) {
+            Logger.i("voice: ctl blocked by rule " + denied);
+            writeResult(dir, id, "attc-ctl: blocked by execution rule: " + denied + "\n");
+            req.delete();
+            go.delete();
+            return;
+        }
         String result;
         if (command.startsWith("open ")) {
             // xdg-open and termux-open-url use this path. It needs no

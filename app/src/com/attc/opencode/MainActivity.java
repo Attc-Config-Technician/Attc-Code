@@ -74,7 +74,7 @@ public final class MainActivity extends Activity implements Hub.Listener {
     private static final int REQ_VOICE_MIC = 4714;
     private static final String PERM_RECORD_AUDIO = "android.permission.RECORD_AUDIO";
     private static final String[] VOICE_CLIS =
-            {"opencode", "claude", "agy", "codex", "kimi"};
+            {"opencode", "claude", "agy", "codex", "kimi", "attc"};
 
     // The local android.jar is API 28, so newer constants are declared here.
     private static final int API_Q = 29;
@@ -132,6 +132,7 @@ public final class MainActivity extends Activity implements Hub.Listener {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        Control.sync(this);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         buildUi();
         ShizukuHelper.init(this, (status, available, granted) -> {
@@ -737,7 +738,8 @@ public final class MainActivity extends Activity implements Hub.Listener {
         String[][] options = {
                 {"opencode", "Attc Code"}, {"claude", "Claude Code"},
                 {"agy", "Antigravity"}, {"codex", "Codex"},
-                {"kimi", "Kimi Code"}, {"terminal", "Ubuntu terminal"}};
+                {"kimi", "Kimi Code"}, {"attc", "Attc Custom"},
+                {"terminal", "Ubuntu terminal"}};
         for (String[] option : options) {
             Session running = Hub.findByCli(option[0]);
             String detail = running != null ? "running - tap to switch"
@@ -827,6 +829,9 @@ public final class MainActivity extends Activity implements Hub.Listener {
         }
         if ("kimi".equals(cli)) {
             return CliLogo.KIMI;
+        }
+        if ("attc".equals(cli)) {
+            return CliLogo.CUSTOM;
         }
         if ("terminal".equals(cli)) {
             return CliLogo.TERMINAL;
@@ -961,18 +966,18 @@ public final class MainActivity extends Activity implements Hub.Listener {
     /** Skippable first-run guide; reopenable from Settings. */
     private void showOnboarding() {
         final String[][] pages = {
-            {"Attc Code kullanım kılavuzu",
-             "Attc Code, Ubuntu 24.04 arm64 ortamını root gerektirmeden uygulama içinde açar. Dosyalarınız /storage/emulated/0/ATTC OPENCODE altında tutulur."},
-            {"CLI seçimi",
-             "Her CLI kendi PTY oturumunda çalışır: opencode, Claude Code, Antigravity, Codex, Kimi veya düz terminal. Claude Code için opencode kurulu olmalıdır."},
+            {"Attc Code user guide",
+             "Attc Code opens an Ubuntu 24.04 arm64 environment inside the app, no root required. Your files live under /storage/emulated/0/ATTC OPENCODE."},
+            {"CLI selection",
+             "Each CLI runs in its own PTY session: opencode, Claude Code, Antigravity, Codex, Kimi or a plain terminal. Claude Code requires opencode to be installed."},
             {"Ses ve izinler",
-             "Mikrofon ve hoparlör tüm terminal oturumlarında ortaktır. Sesli komut, hangi terminaldeyseniz oraya gider. İzinler ihtiyaç anında istenir."}
+             "The microphone and speaker are shared by all terminal sessions. A voice command goes to the terminal you are viewing. Permissions are requested when needed."}
         };
         final int[] step = {0};
         final AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(pages[0][0])
                 .setMessage(pages[0][1])
-                .setPositiveButton("İleri", null)
+                .setPositiveButton("Next", null)
                 .setNegativeButton("Atla", null)
                 .setCancelable(false)
                 .create();
@@ -991,7 +996,7 @@ public final class MainActivity extends Activity implements Hub.Listener {
                 dialog.setTitle(pages[step[0]][0]);
                 dialog.setMessage(pages[step[0]][1]);
                 if (step[0] == pages.length - 1) {
-                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText("Başla");
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText("Start");
                 }
             });
         });
@@ -1006,11 +1011,11 @@ public final class MainActivity extends Activity implements Hub.Listener {
 
         section(box, "Terminal");
 
-        box.addView(item("Kullanım kılavuzu", v -> showOnboarding()));
+        box.addView(item("User guide", v -> showOnboarding()));
 
 
         final CheckBox overlay = new CheckBox(this);
-        overlay.setText("Canlı aktivite penceresi (uçan pencere)");
+        overlay.setText("Live activity window (floating)");
         overlay.setTextColor(0xFFE6EDF3);
         overlay.setChecked(prefs.getBoolean(OverlayService.PREF_ENABLED, true));
         overlay.setOnCheckedChangeListener((v, checked) -> {
@@ -1028,8 +1033,8 @@ public final class MainActivity extends Activity implements Hub.Listener {
         });
         box.addView(overlay);
         box.addView(item(Settings.canDrawOverlays(this)
-                ? "Canlı pencereyi göster / gizle"
-                : "Uçan pencere iznini ver", v -> {
+                ? "Show / hide live window"
+                : "Grant overlay permission", v -> {
             if (!Settings.canDrawOverlays(this)) {
                 openOverlaySettings();
             } else {
@@ -1044,13 +1049,13 @@ public final class MainActivity extends Activity implements Hub.Listener {
         overlayAlpha.setProgress(Math.max(0, Math.min(80,
                 prefs.getInt(OverlayService.PREF_ALPHA, 92) - 20)));
         final TextView overlayAlphaLabel = new TextView(this);
-        overlayAlphaLabel.setText("Pencere saydamlığı: %" + (overlayAlpha.getProgress() + 20));
+        overlayAlphaLabel.setText("Window transparency: %" + (overlayAlpha.getProgress() + 20));
         overlayAlphaLabel.setTextColor(0xFF7D8B99);
         overlayAlphaLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         overlayAlpha.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                overlayAlphaLabel.setText("Pencere saydamlığı: %" + (progress + 20));
+                overlayAlphaLabel.setText("Window transparency: %" + (progress + 20));
             }
 
             @Override
@@ -1073,13 +1078,13 @@ public final class MainActivity extends Activity implements Hub.Listener {
         overlaySize.setProgress(Math.max(0, Math.min(60,
                 prefs.getInt(OverlayService.PREF_SIZE, 60) - 40)));
         final TextView overlaySizeLabel = new TextView(this);
-        overlaySizeLabel.setText("Pencere boyutu: %" + (overlaySize.getProgress() + 40));
+        overlaySizeLabel.setText("Window size: %" + (overlaySize.getProgress() + 40));
         overlaySizeLabel.setTextColor(0xFF7D8B99);
         overlaySizeLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         overlaySize.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                overlaySizeLabel.setText("Pencere boyutu: %" + (progress + 40));
+                overlaySizeLabel.setText("Window size: %" + (progress + 40));
             }
 
             @Override
@@ -1162,10 +1167,10 @@ public final class MainActivity extends Activity implements Hub.Listener {
                 sendService(new Intent(this, TerminalService.class)
                         .setAction(TerminalService.ACTION_VOICE_WAKE_TEST))));
 
-        section(box, "Güncellemeler");
+        section(box, "Updates");
 
-        box.addView(item("Sürüm: " + appVersion() + " • Şimdi kontrol et", v -> {
-            Toast.makeText(this, "Güncelleme kontrol ediliyor...", Toast.LENGTH_SHORT).show();
+        box.addView(item("Version: " + appVersion() + " • Check now", v -> {
+            Toast.makeText(this, "Checking for updates...", Toast.LENGTH_SHORT).show();
             Updater.check(this, (message, available) -> runOnUiThread(() -> {
                 Toast.makeText(this, message, Toast.LENGTH_LONG).show();
                 Logger.i("update: " + message);
@@ -1173,7 +1178,7 @@ public final class MainActivity extends Activity implements Hub.Listener {
         }));
 
         CheckBox autoUpdate = new CheckBox(this);
-        autoUpdate.setText("Otomatik güncelleme (GitHub)");
+        autoUpdate.setText("Automatic update (GitHub)");
         autoUpdate.setTextColor(0xFFE6EDF3);
         autoUpdate.setChecked(prefs.getBoolean(Updater.PREF_AUTO, true));
         autoUpdate.setOnCheckedChangeListener((v, checked) ->
@@ -1181,7 +1186,7 @@ public final class MainActivity extends Activity implements Hub.Listener {
         box.addView(autoUpdate);
 
         if (prefs.contains(Updater.PREF_AVAILABLE)) {
-            box.addView(item("Güncellemeyi indir ve kur: "
+            box.addView(item("Download and install update: "
                     + prefs.getString(Updater.PREF_AVAILABLE, ""),
                     v -> Updater.downloadAndInstall(this)));
         }
@@ -1189,7 +1194,7 @@ public final class MainActivity extends Activity implements Hub.Listener {
             box.addView(item("Bilinmeyen kaynak iznini ver",
                     v -> Updater.openInstallPermission(this)));
         }
-        note(box, "GitHub Releases kontrol edilir; APK imzası, SHA-256 özeti ve sürüm kodu doğrulanır. Android kurulum onayı gösterir; aktif terminal oturumu varsa kurulum ertelenir.");
+        note(box, "Checks GitHub Releases; APK signature, SHA-256 digest and version code are verified. Android shows the install confirmation; installation is postponed while a terminal session is active.");
 
         section(box, "Network");
 
@@ -1214,6 +1219,9 @@ public final class MainActivity extends Activity implements Hub.Listener {
         fakeVpnIpText.setTextColor(0xFF7D8B99);
         fakeVpnIpText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         box.addView(fakeVpnIpText);
+
+        box.addView(item("Control Center (phone, model, skills, MCP)…",
+                v -> startActivity(new Intent(this, ControlCenterActivity.class))));
 
         box.addView(item("Advanced…", v -> showAdvancedSettings()));
 
@@ -1453,7 +1461,7 @@ public final class MainActivity extends Activity implements Hub.Listener {
             startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                     Uri.parse("package:" + getPackageName())));
         } catch (Throwable t) {
-            Toast.makeText(this, "Overlay ayarları açılamadı", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Could not open overlay settings", Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -2900,24 +2908,24 @@ public final class MainActivity extends Activity implements Hub.Listener {
     private void showClaudeRequirement() {
         new AlertDialog.Builder(this)
                 .setTitle("opencode gerekli")
-                .setMessage("Claude Code, Attc Code içindeki opencode gateway olmadan çalışmaz. Önce opencode kurulumunun tamamlanması gerekir. Kurulum ilk açılışta otomatik yapılır.")
+                .setMessage("Claude Code does not work without the opencode gateway inside Attc Code. Finish the opencode installation first; setup runs automatically on first launch.")
                 .setPositiveButton("Tamam", null)
                 .show();
     }
 
     private void askDownloadConsent(final String cli, final boolean showKeyboard) {
         new AlertDialog.Builder(this)
-                .setTitle("İndirme onayı")
-                .setMessage("Attc Code, Ubuntu 24.04 arm64 kök dosya sistemini ve "
-                        + "seçtiğiniz CLI'yı GitHub üzerinden indirir (yaklaşık "
-                        + "30–120 MB).\n\nBu dosyalar uygulamayla birlikte gelmez ve "
-                        + "F-Droid tarafından doğrulanmaz. Devam ederseniz indirme bu "
-                        + "cihazda başlar.")
-                .setPositiveButton("Onayla ve başlat", (d, w) -> {
+                .setTitle("Download consent")
+                .setMessage("Attc Code downloads the Ubuntu 24.04 arm64 root filesystem and "
+                        + "the CLI you choose from GitHub (about "
+                        + "30–120 MB).\n\nThese files are not shipped with the app and are "
+                        + "not verified by F-Droid. If you continue, the download starts "
+                        + "on this device.")
+                .setPositiveButton("Confirm and start", (d, w) -> {
                     prefs.edit().putBoolean(KEY_DOWNLOAD_CONSENT, true).apply();
                     startCli(cli, showKeyboard);
                 })
-                .setNegativeButton("Vazgeç", null)
+                .setNegativeButton("Cancel", null)
                 .show();
     }
 
