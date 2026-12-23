@@ -3,6 +3,13 @@
 All notable changes to Attc Code are documented here. Versions follow the
 `versionName` shipped in the APK; `versionCode` is in parentheses.
 
+## 5.23.2 (94) — 2026-12-23
+
+- Restores the upstream Attc Custom provider/agent and the storage fixes that
+  5.23.1 had overwritten (MainActivity and TerminalService rebuilt on top of
+  commit 204fb100), with the Control Center, model discovery and English
+  translations re-applied.
+
 ## 5.23.1 (93) — 2026-12-23
 
 - **Control Center is a real screen now.** New `ControlCenterActivity` opens
