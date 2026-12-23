@@ -3,6 +3,18 @@
 All notable changes to Attc Code are documented here. Versions follow the
 `versionName` shipped in the APK; `versionCode` is in parentheses.
 
+## 5.23.1 (93) — 2026-12-23
+
+- **Control Center is a real screen now.** New `ControlCenterActivity` opens
+  full screen from Settings instead of a dialog, with the same sections:
+  Android control, model provider, skills, MCP servers and terminal.
+- **English UI.** The Control Center page is fully English and the remaining
+  Turkish strings in Settings, the overlay, updater and voice prompts were
+  translated too.
+- **Load models from API.** The custom provider dialog queries
+  `{base}/models` (OpenAI-compatible, with the API key) and lists every
+  model id for one-tap selection.
+
 ## 5.23.0 (92) — 2026-12-23
 
 - **Attc Control panel.** New Settings page with phone-control switches
