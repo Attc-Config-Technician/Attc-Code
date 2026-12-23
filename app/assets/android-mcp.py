@@ -20,6 +20,66 @@ SHOT_HOST = "/storage/emulated/0/ATTC OPENCODE/shot.png"
 SHOT_GUEST = "/root/attc/shot.png"
 MAX_SHOT = 4 * 1024 * 1024
 
+CONTROL_FILE = "/root/attc/control.json"
+
+# android-mcp tool -> control group
+GROUPS = {
+    "android_screen": "screen",
+    "android_ui": "ui",
+    "android_tap": "input",
+    "android_tap_text": "ui",
+    "android_swipe": "input",
+    "android_key": "input",
+    "android_type": "input",
+    "android_open": "apps",
+    "android_apps": "apps",
+    "android_screenshot": "screen",
+    "android_cursor": "ui",
+    "android_shell": "shell",
+    "android_wait": "ui",
+}
+
+
+def control():
+    try:
+        with open(CONTROL_FILE, "r") as handle:
+            data = json.load(handle)
+        if isinstance(data, dict):
+            return data
+    except Exception:
+        pass
+    return {"enabled": True, "mask": True, "tools": {}, "deny": []}
+
+
+def blocked(message):
+    text = str(message).lower()
+    for rule in control().get("deny") or []:
+        if rule and str(rule).lower() in text:
+            return str(rule)
+    return None
+
+
+SECRET_PATTERNS = [
+    (re.compile(r"sk-[A-Za-z0-9_\-]{16,}"), "sk-***"),
+    (re.compile(r"gh[pousr]_[A-Za-z0-9_]{20,}"), "gh***"),
+    (re.compile(r"github_pat_[A-Za-z0-9_]{20,}"), "ghp***"),
+    (re.compile(r"AIza[0-9A-Za-z_\-]{20,}"), "AIza***"),
+    (re.compile(r"(?i)\b(bearer|authorization)\s+[^\s,;}]{12,}"), "auth ***"),
+    (re.compile(r"(?i)(api[_-]?key|token|password|secret)\s*[:=]\s*\S+"), "\\1=***"),
+]
+
+
+def mask_text(text):
+    try:
+        if not control().get("mask", True):
+            return text
+        value = str(text)
+        for pattern, replacement in SECRET_PATTERNS:
+            value = pattern.sub(replacement, value)
+        return value
+    except Exception:
+        return text
+
 last = {"x": 540, "y": 1200}
 
 
@@ -32,6 +92,12 @@ def log(text):
 
 
 def ctl(command, timeout=30):
+    cfg = control()
+    if not cfg.get("enabled", True):
+        return 1, "Android control is disabled in Attc Code settings"
+    denied = blocked(command)
+    if denied:
+        return 1, "Blocked by execution rule: " + denied
     try:
         result = subprocess.run([CTL, command], capture_output=True,
                                 text=True, timeout=timeout)
@@ -238,10 +304,16 @@ TOOLS = [
 
 
 def text_result(text):
-    return {"content": [{"type": "text", "text": text or "Done"}], "isError": False}
+    return {"content": [{"type": "text", "text": mask_text(text or "Done")}], "isError": False}
 
 
 def call_tool(name, args):
+    cfg = control()
+    if not cfg.get("enabled", True):
+        return {"content": [{"type": "text", "text": "Android control is disabled in Attc Code settings"}], "isError": True}
+    group = GROUPS.get(name, "ui")
+    if not (cfg.get("tools") or {}).get(group, True):
+        return {"content": [{"type": "text", "text": "Tool disabled in Attc Code settings: " + group}], "isError": True}
     if name == "android_screen":
         code, out = ctl("wm size; wm density; dumpsys input | grep -m1 SurfaceOrientation")
         return text_result(out or "Unknown screen")
@@ -324,7 +396,14 @@ def main():
         elif method == "notifications/initialized":
             pass
         elif method == "tools/list":
-            send({"jsonrpc": "2.0", "id": mid, "result": {"tools": TOOLS}})
+            cfg = control()
+            allowed = cfg.get("tools") or {}
+            visible = []
+            for tool in TOOLS:
+                group = GROUPS.get(tool["name"], "ui")
+                if allowed.get(group, True):
+                    visible.append(tool)
+            send({"jsonrpc": "2.0", "id": mid, "result": {"tools": visible}})
         elif method == "tools/call":
             params = message.get("params") or {}
             name = params.get("name")
