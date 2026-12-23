@@ -382,6 +382,7 @@ public final class VoiceBridge {
             File home = new File(root, "root");
             File mcp = new File(Setup.STORAGE_DIR, "android-mcp.py");
             copyAsset(context, "android-mcp.py", mcp);
+            copyAsset(context, "re-mcp.py", new File(Setup.STORAGE_DIR, "re-mcp.py"));
             mergeMcpConfig(new File(home, ".config/opencode/opencode.json"));
             File bin = new File(home, ".local/bin");
             if (!bin.exists() && !bin.mkdirs()) {
@@ -493,6 +494,8 @@ public final class VoiceBridge {
                 mcp.put("servers", servers);
             }
             servers.put("android", mcpAndroid());
+            mcp.remove("re");
+            servers.put("re", mcpRe());
             writeText(config, root.toString(2));
             Logger.i("mcp: config merged " + config);
         } catch (Throwable t) {
@@ -503,9 +506,21 @@ public final class VoiceBridge {
     private static org.json.JSONObject mcpSection() throws Exception {
         org.json.JSONObject servers = new org.json.JSONObject();
         servers.put("android", mcpAndroid());
+        servers.put("re", mcpRe());
         org.json.JSONObject mcp = new org.json.JSONObject();
         mcp.put("servers", servers);
         return mcp;
+    }
+
+    private static org.json.JSONObject mcpRe() throws Exception {
+        org.json.JSONObject re = new org.json.JSONObject();
+        re.put("type", "local");
+        re.put("disabled", false);
+        org.json.JSONArray command = new org.json.JSONArray();
+        command.put("python3");
+        command.put("/root/attc/re-mcp.py");
+        re.put("command", command);
+        return re;
     }
 
     private static org.json.JSONObject mcpAndroid() throws Exception {
