@@ -3,6 +3,13 @@
 All notable changes to Attc Code are documented here. Versions follow the
 `versionName` shipped in the APK; `versionCode` is in parentheses.
 
+## 5.23.3 (95) — 2026-12-23
+
+- **Agents manager** in the Control Center: list/create/delete custom
+  opencode agents (`agent.<id>` in opencode.json). The prompt is imported
+  from a shared file (default `/storage/emulated/0/ARGENT.txt`), with
+  optional model and primary/subagent mode. Recreates ARGENT in one tap.
+
 ## 5.23.2 (94) — 2026-12-23
 
 - Restores the upstream Attc Custom provider/agent and the storage fixes that
