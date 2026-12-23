@@ -752,6 +752,11 @@ public class TerminalService extends Service {
             // available if the user starts one by hand.
             session.write("export PATH=/root/.local/bin:/root/.kimi-code/bin:$PATH\r");
             session.write("cd /root\r");
+        } else if ("attc".equals(cli)) {
+            // The custom agent is declared in opencode.json and pinned to the
+            // attc-custom provider, so the launcher only has to select it.
+            session.write("export PATH=/root/.local/bin:$PATH\r");
+            session.write("cd /root; opencode --agent attc" + exitMark + "\r");
         } else {
             // The installed wrapper already appends --standalone, so passing it
             // here would duplicate the flag and opencode rejects the launch.
@@ -1012,6 +1017,14 @@ public class TerminalService extends Service {
         addBind(a, rootDir, "/system", "/system");
 
         String bind = Setup.STORAGE_DIR;
+        try {
+            if (!new File(bind).exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                new File(bind).mkdirs();
+            }
+        } catch (Exception e) {
+            Logger.i("bind: could not create " + bind + " " + e);
+        }
         if (new File(bind).exists()) {
             //noinspection ResultOfMethodCallIgnored
             new File(rootDir, "root/attc").mkdirs();
@@ -1019,6 +1032,25 @@ public class TerminalService extends Service {
             a.add(bind + ":/root/attc");
         } else {
             Logger.i("bind skipped " + bind + " (missing)");
+        }
+
+        // Stable guest entry point for the phone's public storage. /storage is
+        // already bound, but agents default to writing inside the rootfs, where
+        // the host cannot see the files; /root/storage is an explicit, always
+        // present path so a session that writes there really lands on the SD
+        // card. The mount point is created here, never lazily, because proot
+        // refuses to start when a bind target is absent.
+        File publicStorage = new File("/storage/emulated/0");
+        if (publicStorage.exists()) {
+            File storageMount = new File(rootDir, "root/storage");
+            if (storageMount.exists() || storageMount.mkdirs() || storageMount.exists()) {
+                a.add("-b");
+                a.add("/storage/emulated/0:/root/storage");
+            } else {
+                Logger.i("bind skipped /root/storage (no mount point)");
+            }
+        } else {
+            Logger.i("bind skipped /storage/emulated/0 (missing)");
         }
         if (Privacy.enabled(this)) {
             File mac = Privacy.macFile(this);
@@ -1064,7 +1096,11 @@ public class TerminalService extends Service {
         }
         String relative = guest.startsWith("/") ? guest.substring(1) : guest;
         File mountPoint = new File(rootDir, relative);
+        // mkdirs() reports false when the parent already exists on some
+        // filesystems, so re-check existence instead of trusting the result.
         if (!mountPoint.exists() && !mountPoint.mkdirs() && !mountPoint.exists()) {
+            // A read-only rootfs must not kill the whole session: skip this one
+            // bind and keep the rest of the mounts usable.
             Logger.i("bind skipped " + host + " (no mount point)");
             return;
         }
