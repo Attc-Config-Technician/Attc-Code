@@ -3,6 +3,17 @@
 All notable changes to Attc Code are documented here. Versions follow the
 `versionName` shipped in the APK; `versionCode` is in parentheses.
 
+## 5.23.5 (97) — 2026-12-23
+
+- **ARGENT as a V2 agent file.** opencode 2.6.x ignores the legacy `agent`
+  JSON block, so ARGENT is now written as
+  `~/.config/opencode/agents/argent.md` (frontmatter description + mode
+  primary, body = prompt) from the bundled `agents/argent.md` asset, and
+  refreshed from `/storage/emulated/0/ARGENT.txt` when readable.
+- **MCP startup timeout**: both local MCP servers (`android`, `re`) now set
+  `timeout.startup=30000` and `timeout.execution=120000` so slow python
+  startup under proot no longer shows "MCP failed".
+
 ## 5.23.4 (96) — 2026-12-23
 
 - **Agents: only Build, Plan and ARGENT.** The plugin entries that register
