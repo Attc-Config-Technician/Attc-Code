@@ -77,6 +77,37 @@ public final class Plugins {
     private static final String REGISTRY = "https://registry.npmjs.org/";
     private static final String STATE_FILE = ".plugins-state";
 
+    /**
+     * Custom provider injected into opencode.json. It speaks the OpenAI chat
+     * completions protocol, so any compatible gateway works by editing the
+     * endpoint and key here.
+     */
+    private static final String PROVIDER_ID = "attc-custom";
+    private static final String PROVIDER_NAME = "Attc Custom";
+    private static final String PROVIDER_NPM = "@ai-sdk/openai-compatible";
+    private static final String PROVIDER_ENDPOINT = "https://inference.freepi.ai/v1";
+    private static final String PROVIDER_MODEL = "deepseek-v4.1-flash";
+
+    /**
+     * The third agent entry. Claude Code, Antigravity, Codex and Kimi are
+     * launched from Java; this one is a plain opencode agent definition so it
+     * can use the custom provider above without any launcher change.
+     */
+    private static final String AGENT_ID = "attc";
+    private static final String AGENT_NAME = "Attc Custom";
+    private static final String AGENT_PROMPT =
+            "You are a coding agent running inside Attc Code on Android. "
+            + "The phone's public storage is mounted at /root/storage; write "
+            + "user-visible files there, never inside the rootfs.";
+
+    /** Asset folder that holds every bundled skill. */
+    private static final String SKILLS_ASSET = "skills";
+
+    /** Marker recording which APK version last deployed the skills. */
+    private static final String SKILLS_MARKER = ".attc-skills-version";
+
+
+
     private static final long THROTTLE_MS = 6L * 60 * 60 * 1000;
     /** Retry sooner after a failed attempt so a transient outage is not 6 h. */
     private static final long RETRY_MS = 30L * 60 * 1000;
@@ -94,6 +125,11 @@ public final class Plugins {
      * A marker makes this a one-time write; failures never break the boot.
      */
     public static void installLocal(Context ctx, File rootfs) {
+        try {
+            installSkills(ctx, rootfs);
+        } catch (Exception e) {
+            Logger.i("skills: install failed " + e);
+        }
         try {
             File dir = new File(new File(new File(new File(rootfs, "root"), ".config"),
                     "opencode"), "plugins/plan-manager");
@@ -131,6 +167,58 @@ public final class Plugins {
     }
 
     /**
+     * Copies every bundled skill from the APK into the guest skill directory.
+     *
+     * Assets are walked recursively instead of being enumerated, because the
+     * skill tree is deep (references/, tools/, skills/) and grows between
+     * releases. A version marker keyed on the APK's own versionCode makes the
+     * copy a one-time cost per update; a partially written tree is retried on
+     * the next boot rather than being left half-deployed.
+     */
+    private static void installSkills(Context ctx, File rootfs) throws IOException {
+        File skillsDir = new File(rootfs, "root/.config/opencode/skills");
+        File marker = new File(skillsDir, SKILLS_MARKER);
+        int version = 0;
+        try {
+            version = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionCode;
+        } catch (Exception e) {
+            Logger.i("skills: version unknown " + e);
+        }
+        String stamp = String.valueOf(version);
+        if (marker.isFile() && stamp.equals(readText(marker).trim())) {
+            return;
+        }
+        if (!skillsDir.exists() && !skillsDir.mkdirs() && !skillsDir.exists()) {
+            Logger.i("skills: mkdir failed");
+            return;
+        }
+        int copied = copyAssetTree(ctx, "skills", skillsDir);
+        writeText(marker, stamp + "\n");
+        Logger.i("skills: installed " + copied + " files");
+    }
+
+    /** Recursively copies an asset folder; returns the number of files written. */
+    private static int copyAssetTree(Context ctx, String assetPath, File outDir)
+            throws IOException {
+        String[] children = ctx.getAssets().list(assetPath);
+        if (children == null || children.length == 0) {
+            // Leaf: the entry is a file, not a directory.
+            copyAsset(ctx, assetPath, outDir);
+            return 1;
+        }
+        if (!outDir.exists() && !outDir.mkdirs() && !outDir.exists()) {
+            throw new IOException("could not create " + outDir);
+        }
+        int total = 0;
+        for (String child : children) {
+            total += copyAssetTree(ctx, assetPath + "/" + child, new File(outDir, child));
+        }
+        return total;
+    }
+
+
+
+    /**
      * Ensures {@code <rootfs>/root/.config/opencode/opencode.json} lists every
      * package. Existing entries, their order and local path entries are kept.
      * When only a JSONC file exists it is edited textually so comments and
@@ -147,6 +235,7 @@ public final class Plugins {
             if (!config.exists() || config.length() == 0) {
                 if (jsonc.exists()) {
                     ensureJsonc(jsonc);
+                    ensureProviderJsonc(jsonc);
                     return;
                 }
                 JSONObject fresh = new JSONObject();
@@ -164,8 +253,71 @@ public final class Plugins {
                 return;
             }
             ensureMerged(config, json);
+            ensureProvider(config, json);
         } catch (Exception e) {
             Logger.i("plugins: config parse failed");
+        }
+    }
+
+    /**
+     * Adds the custom provider and the third agent without touching anything
+     * the user already configured: an existing provider with the same id is
+     * left exactly as it is, and so is an existing agent.
+     */
+    private static void ensureProvider(File config, JSONObject json) {
+        try {
+            boolean changed = false;
+
+            JSONObject providers = json.optJSONObject("provider");
+            if (providers == null) {
+                providers = new JSONObject();
+                json.put("provider", providers);
+                changed = true;
+            }
+            if (!providers.has(PROVIDER_ID)) {
+                JSONObject models = new JSONObject();
+                JSONObject model = new JSONObject();
+                model.put("name", PROVIDER_MODEL);
+                models.put(PROVIDER_MODEL, model);
+
+                JSONObject options = new JSONObject();
+                options.put("baseURL", PROVIDER_ENDPOINT);
+
+                JSONObject provider = new JSONObject();
+                provider.put("npm", PROVIDER_NPM);
+                provider.put("name", PROVIDER_NAME);
+                provider.put("options", options);
+                provider.put("models", models);
+                providers.put(PROVIDER_ID, provider);
+                changed = true;
+            }
+
+            JSONObject agents = json.optJSONObject("agent");
+            if (agents == null) {
+                agents = new JSONObject();
+                json.put("agent", agents);
+                changed = true;
+            }
+            if (!agents.has(AGENT_ID)) {
+                JSONObject agent = new JSONObject();
+                agent.put("description", AGENT_NAME);
+                agent.put("mode", "primary");
+                agent.put("model", PROVIDER_ID + "/" + PROVIDER_MODEL);
+                agent.put("prompt", AGENT_PROMPT);
+                JSONObject permission = new JSONObject();
+                permission.put("edit", "allow");
+                permission.put("bash", "allow");
+                agent.put("permission", permission);
+                agents.put(AGENT_ID, agent);
+                changed = true;
+            }
+
+            if (changed) {
+                writeConfig(config, json);
+                Logger.i("plugins: provider " + PROVIDER_ID + " + agent " + AGENT_ID);
+            }
+        } catch (Exception e) {
+            Logger.i("plugins: provider merge failed " + e);
         }
     }
 
@@ -267,6 +419,112 @@ public final class Plugins {
         } catch (Exception e) {
             Logger.i("plugins: config edit failed");
         }
+    }
+
+    /**
+     * Adds the custom provider and agent to a JSONC config. JSONC cannot be
+     * parsed by org.json, so a minimal object is rendered and textually spliced
+     * in front of the closing brace, after validating the result.
+     */
+    private static void ensureProviderJsonc(File jsonc) {
+        try {
+            String text = readText(jsonc);
+            if (text.contains("\"" + PROVIDER_ID + "\"")
+                    && text.contains("\"" + AGENT_ID + "\"")) {
+                return;
+            }
+            JSONObject addition = new JSONObject();
+            if (!text.contains("\"" + PROVIDER_ID + "\"")) {
+                JSONObject models = new JSONObject();
+                models.put(PROVIDER_MODEL, new JSONObject().put("name", PROVIDER_MODEL));
+                JSONObject options = new JSONObject().put("baseURL", PROVIDER_ENDPOINT);
+                JSONObject provider = new JSONObject();
+                provider.put("npm", PROVIDER_NPM);
+                provider.put("name", PROVIDER_NAME);
+                provider.put("options", options);
+                provider.put("models", models);
+                addition.put("provider", new JSONObject().put(PROVIDER_ID, provider));
+            }
+            if (!text.contains("\"" + AGENT_ID + "\"")) {
+                JSONObject agent = new JSONObject();
+                agent.put("description", AGENT_NAME);
+                agent.put("mode", "primary");
+                agent.put("model", PROVIDER_ID + "/" + PROVIDER_MODEL);
+                agent.put("prompt", AGENT_PROMPT);
+                agent.put("permission", new JSONObject().put("edit", "allow").put("bash", "allow"));
+                addition.put("agent", new JSONObject().put(AGENT_ID, agent));
+            }
+            if (addition.length() == 0) {
+                return;
+            }
+
+            int close = lastTopLevelBrace(text);
+            if (close < 0) {
+                Logger.i("plugins: provider jsonc skipped (no top-level object)");
+                return;
+            }
+            String body = text.substring(0, close).trim();
+            boolean hasBody = body.length() > 0 && !body.endsWith("{");
+            String block = addition.toString(2).replaceAll("(?m)^", "  ").trim();
+            // Drop the wrapper braces: only the members are spliced in.
+            block = block.substring(1, block.length() - 1).trim();
+            String edited = text.substring(0, close)
+                    + (hasBody ? ",\n" : "\n") + block + "\n"
+                    + text.substring(close);
+
+            if (!validJsonc(edited)) {
+                Logger.i("plugins: provider jsonc edit failed");
+                return;
+            }
+            writeText(jsonc, edited);
+            Logger.i("plugins: provider + agent written (jsonc)");
+        } catch (Exception e) {
+            Logger.i("plugins: provider jsonc failed " + e);
+        }
+    }
+
+    /** Index of the closing brace that ends the top-level object, or -1. */
+    private static int lastTopLevelBrace(String text) {
+        int depth = 0;
+        boolean inString = false;
+        boolean escaped = false;
+        int close = -1;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (inString) {
+                if (escaped) {
+                    escaped = false;
+                } else if (c == '\\') {
+                    escaped = true;
+                } else if (c == '"') {
+                    inString = false;
+                }
+                continue;
+            }
+            if (c == '"') {
+                inString = true;
+            } else if (c == '/' && i + 1 < text.length() && text.charAt(i + 1) == '/') {
+                while (i < text.length() && text.charAt(i) != '\n') {
+                    i++;
+                }
+            } else if (c == '/' && i + 1 < text.length() && text.charAt(i + 1) == '*') {
+                i += 2;
+                while (i + 1 < text.length()
+                        && !(text.charAt(i) == '*' && text.charAt(i + 1) == '/')) {
+                    i++;
+                }
+                i++;
+            } else if (c == '{') {
+                depth++;
+            } else if (c == '}') {
+                depth--;
+                if (depth == 0) {
+                    close = i;
+                    break;
+                }
+            }
+        }
+        return close;
     }
 
     /** Inserts the missing names into the first plugin array, or adds one. */

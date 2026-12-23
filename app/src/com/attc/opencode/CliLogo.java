@@ -17,6 +17,7 @@ final class CliLogo extends View {
     static final int CODEX = 3;
     static final int KIMI = 4;
     static final int TERMINAL = 5;
+    static final int CUSTOM = 6;
 
     private final int kind;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -120,6 +121,29 @@ final class CliLogo extends View {
             spark.lineTo(left + size * 0.69f, top + size * 0.36f);
             spark.close();
             canvas.drawPath(spark, paint);
+        } else if (kind == CUSTOM) {
+            // Custom provider: a chip die with a data bus, no vendor wordmark.
+            rect.set(left, top, left + size, top + size);
+            paint.setColor(0xFF1A1420);
+            canvas.drawRoundRect(rect, size * 0.26f, size * 0.26f, paint);
+            paint.setColor(0xFFC084FC);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(size * 0.055f);
+            rect.set(left + size * 0.32f, top + size * 0.32f,
+                    left + size * 0.68f, top + size * 0.68f);
+            canvas.drawRoundRect(rect, size * 0.06f, size * 0.06f, paint);
+            float cx2 = left + size * 0.50f;
+            float cy2 = top + size * 0.50f;
+            for (int i = 0; i < 4; i++) {
+                float off = size * (0.08f + i * 0.10f);
+                canvas.drawLine(cx2 - off, top + size * 0.20f, cx2 - off, top + size * 0.32f, paint);
+                canvas.drawLine(cx2 - off, top + size * 0.68f, cx2 - off, top + size * 0.80f, paint);
+                canvas.drawLine(left + size * 0.20f, cy2 - off, left + size * 0.32f, cy2 - off, paint);
+                canvas.drawLine(left + size * 0.68f, cy2 - off, left + size * 0.80f, cy2 - off, paint);
+            }
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xFFE9D5FF);
+            canvas.drawCircle(cx2, cy2, size * 0.075f, paint);
         } else if (kind == TERMINAL) {
             // Plain shell: a window outline with a chevron and cursor.
             paint.setStyle(Paint.Style.STROKE);
@@ -179,6 +203,9 @@ final class CliLogo extends View {
         if (kind == KIMI) {
             return 0xFF8FA6FF;
         }
+        if (kind == CUSTOM) {
+            return 0xFFC084FC;
+        }
         return 0xFF00E5A0;
     }
 
@@ -197,6 +224,9 @@ final class CliLogo extends View {
         }
         if (kind == KIMI) {
             return "Kimi Code";
+        }
+        if (kind == CUSTOM) {
+            return "Attc Custom";
         }
         return "Attc Code";
     }
