@@ -633,6 +633,21 @@ public final class VoiceBridge {
         }
         command = command.trim();
         Logger.i("voice: ctl$ " + truncate(command, 400));
+        if (!Control.enabled(appContext)) {
+            writeResult(dir, id,
+                    "attc-ctl: Android control is disabled in Attc Code settings\n");
+            req.delete();
+            go.delete();
+            return;
+        }
+        String denied = Control.deniedRule(appContext, command);
+        if (denied != null) {
+            Logger.i("voice: ctl blocked by rule " + denied);
+            writeResult(dir, id, "attc-ctl: blocked by execution rule: " + denied + "\n");
+            req.delete();
+            go.delete();
+            return;
+        }
         String result;
         if (command.startsWith("open ")) {
             // xdg-open and termux-open-url use this path. It needs no
