@@ -389,7 +389,11 @@ public final class ControlCenter {
     }
 
     private static void writeConfig(Context c, JSONObject root) {
-        writeFile(opencodeConfig(c), root.toString(2));
+        try {
+            writeFile(opencodeConfig(c), root.toString(2));
+        } catch (Exception e) {
+            Logger.i("control: config write failed " + e);
+        }
     }
 
     private static List<String> mcpNames(Context c) {
