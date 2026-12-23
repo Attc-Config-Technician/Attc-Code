@@ -25,6 +25,8 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -32,18 +34,18 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * The "Attc Control" settings panel: phone-control switches, execution rules,
- * a custom model provider, skills and MCP servers.
+ * The "Control Center" settings page: phone-control switches, execution rules,
+ * a custom model provider with live model discovery, skills and MCP servers.
  *
- * Everything writes to the normal "settings" preferences (and the guest
- * opencode.json / skills folders), then calls Control.sync() so the guest
- * MCP server and attc-ctl pick the policy up immediately.
+ * MainActivity opens it through ControlCenterActivity. Everything writes to
+ * the normal "settings" preferences (and the guest opencode.json / skills
+ * folders), then calls Control.sync() so the guest MCP server and attc-ctl
+ * pick the policy up immediately.
  */
 public final class ControlCenter {
 
     private static final String PREFS = "settings";
 
-    // Custom provider preferences
     private static final String P_PROVIDER_ON = "provider_enabled";
     private static final String P_PROVIDER_NAME = "provider_name";
     private static final String P_PROVIDER_BASE = "provider_base";
@@ -53,58 +55,56 @@ public final class ControlCenter {
     private ControlCenter() {
     }
 
-    // ------------------------------------------------------------------ entry
-
-    static void show(final Activity a) {
+    /** Builds the whole page. ControlCenterActivity shows it full screen. */
+    static LinearLayout build(final Activity a) {
         final SharedPreferences prefs = a.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         Control.sync(a);
 
         LinearLayout box = column(a);
 
-        section(a, box, "Contrôle Android (MCP)");
-        CheckBox master = check(a, "Activer le contrôle du téléphone", Control.enabled(a));
+        section(a, box, "Android control (MCP)");
+        CheckBox master = check(a, "Enable phone control", Control.enabled(a));
         master.setOnCheckedChangeListener((v, on) -> Control.setEnabled(a, on));
         box.addView(master);
 
-        box.addView(item(a, "Shizuku : " + ShizukuHelper.status(), v -> {
+        box.addView(item(a, "Shizuku: " + ShizukuHelper.status(), v -> {
             if (ShizukuHelper.granted()) {
                 ShizukuHelper.grantOwnPermissions(a);
-                Toast.makeText(a, "Permissions accordées", Toast.LENGTH_SHORT).show();
+                Toast.makeText(a, "Permissions granted", Toast.LENGTH_SHORT).show();
             } else {
                 ShizukuHelper.request(a);
             }
         }));
 
-        box.addView(item(a, "Outils autorisés…", v -> showTools(a)));
-        box.addView(item(a, "Règles d'exécution…", v -> showRules(a)));
+        box.addView(item(a, "Allowed tools…", v -> showTools(a)));
+        box.addView(item(a, "Execution rules…", v -> showRules(a)));
 
-        CheckBox mask = check(a, "Masquer les secrets dans les réponses des outils",
-                Control.mask(a));
+        CheckBox mask = check(a, "Mask secrets in tool responses", Control.mask(a));
         mask.setOnCheckedChangeListener((v, on) -> Control.setMask(a, on));
         box.addView(mask);
-        note(a, box, "Les outils sont exposés au CLI via le serveur MCP "
-                + "/root/attc/android-mcp.py. Les règles bloquent aussi attc-ctl.");
+        note(a, box, "Tools are exposed to the CLI through the MCP server "
+                + "/root/attc/android-mcp.py. Execution rules also apply to attc-ctl.");
 
-        section(a, box, "Modèle & fournisseur");
-        box.addView(item(a, "Fournisseur personnalisé : " + providerLabel(prefs),
+        section(a, box, "Model provider");
+        box.addView(item(a, "Custom provider: " + providerLabel(prefs),
                 v -> showProvider(a)));
-        note(a, box, "Ajoute une entrée provider (API compatible OpenAI) dans "
-                + "opencode.json et sélectionne son modèle.");
+        note(a, box, "Adds an OpenAI-compatible provider entry in opencode.json "
+                + "and selects its model.");
 
         section(a, box, "Skills");
-        box.addView(item(a, "Gérer les skills (" + skillNames().size() + ")…",
+        box.addView(item(a, "Manage skills (" + skillNames().size() + ")…",
                 v -> showSkills(a)));
 
-        section(a, box, "Serveurs MCP");
-        box.addView(item(a, "Gérer les serveurs MCP (" + mcpNames(a).size() + ")…",
+        section(a, box, "MCP servers");
+        box.addView(item(a, "Manage MCP servers (" + mcpNames(a).size() + ")…",
                 v -> showMcp(a)));
 
         section(a, box, "Terminal");
-        box.addView(item(a, "Taille de police : " + Math.round(fontSize(a)) + " sp",
+        box.addView(item(a, "Font size: " + Math.round(fontSize(a)) + " sp",
                 v -> showFont(a)));
-        note(a, box, "Le pincement sur le terminal modifie aussi cette valeur.");
+        note(a, box, "Pinching the terminal also changes this value.");
 
-        showDialog(a, "Centre de contrôle", box);
+        return box;
     }
 
     // ------------------------------------------------------------------ tools
@@ -114,24 +114,23 @@ public final class ControlCenter {
         final String[][] groups = {
                 {Control.GROUP_APPS, "Applications (android_open, android_apps)"},
                 {Control.GROUP_UI, "Interface (android_ui, tap_text, cursor, wait)"},
-                {Control.GROUP_INPUT, "Entrées (tap, swipe, key, type)"},
-                {Control.GROUP_SCREEN, "Écran (android_screen, android_screenshot)"},
-                {Control.GROUP_SHELL, "Shell avancé (android_shell)"},
+                {Control.GROUP_INPUT, "Input (tap, swipe, key, type)"},
+                {Control.GROUP_SCREEN, "Screen (android_screen, android_screenshot)"},
+                {Control.GROUP_SHELL, "Advanced shell (android_shell)"},
         };
         for (final String[] g : groups) {
             CheckBox box2 = check(a, g[1], Control.toolEnabled(a, g[0]));
             box2.setOnCheckedChangeListener((v, on) -> Control.setToolEnabled(a, g[0], on));
             box.addView(box2);
         }
-        note(a, box, "Les outils désactivés disparaissent de tools/list et sont "
-                + "refusés à l'appel.");
-        showDialog(a, "Outils autorisés", box);
+        note(a, box, "Disabled tools disappear from tools/list and are refused on call.");
+        showDialog(a, "Allowed tools", box);
     }
 
     private static void showRules(final Activity a) {
         LinearLayout box = column(a);
-        note(a, box, "Une règle par ligne. Une commande attc-ctl / android_shell "
-                + "contenant une règle (insensible à la casse) est refusée.");
+        note(a, box, "One rule per line. Any attc-ctl / android_shell command "
+                + "containing a rule (case-insensitive) is refused.");
         final EditText edit = new EditText(a);
         edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         edit.setText(Control.denyList(a));
@@ -141,13 +140,13 @@ public final class ControlCenter {
         box.addView(edit, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         new AlertDialog.Builder(a)
-                .setTitle("Règles d'exécution")
+                .setTitle("Execution rules")
                 .setView(new ScrollView(a) {{ addView(box); }})
-                .setPositiveButton("Enregistrer", (d, w) -> {
+                .setPositiveButton("Save", (d, w) -> {
                     Control.setDenyList(a, edit.getText().toString());
-                    Toast.makeText(a, "Règles enregistrées", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(a, "Rules saved", Toast.LENGTH_SHORT).show();
                 })
-                .setNegativeButton("Annuler", null)
+                .setNegativeButton("Cancel", null)
                 .show();
     }
 
@@ -155,38 +154,41 @@ public final class ControlCenter {
 
     private static String providerLabel(SharedPreferences prefs) {
         if (!prefs.getBoolean(P_PROVIDER_ON, false)) {
-            return "désactivé";
+            return "off";
         }
         String model = prefs.getString(P_PROVIDER_MODEL, "");
-        return model.isEmpty() ? "activé" : model;
+        return model.isEmpty() ? "on" : model;
     }
 
     private static void showProvider(final Activity a) {
         final SharedPreferences prefs = a.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         LinearLayout box = column(a);
 
-        final CheckBox on = check(a, "Activer le fournisseur personnalisé (opencode)",
+        final CheckBox on = check(a, "Enable custom provider (opencode)",
                 prefs.getBoolean(P_PROVIDER_ON, false));
         box.addView(on);
 
-        final EditText name = field(a, "Nom (ex. openrouter)", P_PROVIDER_NAME, prefs, "");
-        final EditText base = field(a, "Base URL (ex. https://openrouter.ai/api/v1)",
+        final EditText name = field(a, "Name (e.g. openrouter)", P_PROVIDER_NAME, prefs, "");
+        final EditText base = field(a, "Base URL (e.g. https://openrouter.ai/api/v1)",
                 P_PROVIDER_BASE, prefs, "");
         final EditText key = field(a, "API key", P_PROVIDER_KEY, prefs, "");
-        final EditText model = field(a, "Modèle (ex. deepseek/deepseek-chat)",
+        final EditText model = field(a, "Model (e.g. deepseek/deepseek-chat)",
                 P_PROVIDER_MODEL, prefs, "");
         box.addView(name);
         box.addView(base);
         box.addView(key);
         box.addView(model);
-        note(a, box, "Écrit provider.<id> + model dans "
+
+        box.addView(item(a, "Load models from API…", v -> fetchModels(a, model, base, key)));
+
+        note(a, box, "Writes provider.<id> + model into "
                 + "<rootfs>/root/.config/opencode/opencode.json. "
-                + "Désactiver retire l'entrée.");
+                + "Disabling removes the entry.");
 
         new AlertDialog.Builder(a)
-                .setTitle("Fournisseur personnalisé")
+                .setTitle("Custom provider")
                 .setView(new ScrollView(a) {{ addView(box); }})
-                .setPositiveButton("Enregistrer", (d, w) -> {
+                .setPositiveButton("Save", (d, w) -> {
                     prefs.edit()
                             .putBoolean(P_PROVIDER_ON, on.isChecked())
                             .putString(P_PROVIDER_NAME, name.getText().toString().trim())
@@ -195,10 +197,99 @@ public final class ControlCenter {
                             .putString(P_PROVIDER_MODEL, model.getText().toString().trim())
                             .apply();
                     applyProvider(a);
-                    Toast.makeText(a, "Fournisseur enregistré", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(a, "Provider saved", Toast.LENGTH_SHORT).show();
                 })
-                .setNegativeButton("Annuler", null)
+                .setNegativeButton("Cancel", null)
                 .show();
+    }
+
+    /** Asks {base}/models and lets the user pick a model id. */
+    private static void fetchModels(final Activity a, final EditText modelField,
+            final EditText baseField, final EditText keyField) {
+        final String base = baseField.getText().toString().trim();
+        final String key = keyField.getText().toString().trim();
+        if (base.isEmpty()) {
+            Toast.makeText(a, "Base URL required", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Toast.makeText(a, "Loading models…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            final List<String> models = new ArrayList<>();
+            String error = null;
+            HttpURLConnection c = null;
+            try {
+                String url = base.endsWith("/") ? base + "models" : base + "/models";
+                c = (HttpURLConnection) new URL(url).openConnection();
+                c.setConnectTimeout(15000);
+                c.setReadTimeout(30000);
+                c.setRequestProperty("Accept", "application/json");
+                if (!key.isEmpty()) {
+                    c.setRequestProperty("Authorization", "Bearer " + key);
+                }
+                int code = c.getResponseCode();
+                InputStream in = code >= 200 && code < 300
+                        ? c.getInputStream() : c.getErrorStream();
+                String text = "";
+                if (in != null) {
+                    try (InputStream stream = in) {
+                        ByteArrayOutputStream out = new ByteArrayOutputStream();
+                        byte[] buf = new byte[8192];
+                        int n;
+                        while ((n = stream.read(buf)) > 0) {
+                            out.write(buf, 0, n);
+                        }
+                        text = new String(out.toByteArray(), StandardCharsets.UTF_8);
+                    }
+                }
+                if (code < 200 || code >= 300) {
+                    error = "HTTP " + code;
+                } else {
+                    JSONObject root = new JSONObject(text);
+                    JSONArray data = root.optJSONArray("data");
+                    if (data == null) {
+                        data = root.optJSONArray("models");
+                    }
+                    if (data != null) {
+                        for (int i = 0; i < data.length(); i++) {
+                            Object entry = data.opt(i);
+                            String id = null;
+                            if (entry instanceof JSONObject) {
+                                JSONObject o = (JSONObject) entry;
+                                id = o.optString("id", o.optString("name", ""));
+                            } else if (entry instanceof String) {
+                                id = (String) entry;
+                            }
+                            if (id != null && !id.isEmpty()) {
+                                models.add(id);
+                            }
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                error = e.toString();
+            } finally {
+                if (c != null) {
+                    c.disconnect();
+                }
+            }
+            final String err = error;
+            a.runOnUiThread(() -> {
+                if (err != null) {
+                    Toast.makeText(a, "Models failed: " + err, Toast.LENGTH_LONG).show();
+                    return;
+                }
+                if (models.isEmpty()) {
+                    Toast.makeText(a, "No models found", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                new AlertDialog.Builder(a)
+                        .setTitle("API models (" + models.size() + ")")
+                        .setItems(models.toArray(new String[0]),
+                                (d, which) -> modelField.setText(models.get(which)))
+                        .setNegativeButton("Close", null)
+                        .show();
+            });
+        }, "attc-models").start();
     }
 
     private static EditText field(Activity a, String hint, String prefKey,
@@ -321,46 +412,46 @@ public final class ControlCenter {
         LinearLayout box = column(a);
         List<String> names = skillNames();
         if (names.isEmpty()) {
-            note(a, box, "Aucun skill. Un skill est un dossier avec SKILL.md, "
-                    + "copié dans opencode et Claude Code.");
+            note(a, box, "No skills yet. A skill is a folder with SKILL.md, "
+                    + "copied to opencode and Claude Code.");
         }
         for (final String slug : names) {
             box.addView(item(a, slug, v -> new AlertDialog.Builder(a)
-                    .setTitle("Supprimer le skill " + slug + " ?")
-                    .setPositiveButton("Supprimer", (d, w) -> {
+                    .setTitle("Delete skill " + slug + "?")
+                    .setPositiveButton("Delete", (d, w) -> {
                         deleteTree(new File(skillsDir(), slug));
-                        Toast.makeText(a, "Skill supprimé", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(a, "Skill deleted", Toast.LENGTH_SHORT).show();
                         showSkills(a);
                     })
-                    .setNegativeButton("Annuler", null)
+                    .setNegativeButton("Cancel", null)
                     .show()));
         }
-        box.addView(item(a, "+ Nouveau skill", v -> showNewSkill(a)));
+        box.addView(item(a, "+ New skill", v -> showNewSkill(a)));
         showDialog(a, "Skills (" + names.size() + ")", box);
     }
 
     private static void showNewSkill(final Activity a) {
         LinearLayout box = column(a);
         final EditText name = new EditText(a);
-        name.setHint("Nom du skill (ex. pdf-tools)");
+        name.setHint("Skill name (e.g. pdf-tools)");
         name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         box.addView(name);
         final EditText content = new EditText(a);
-        content.setHint("Contenu de SKILL.md");
+        content.setHint("SKILL.md content");
         content.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         content.setInputType(InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         content.setMinLines(8);
         content.setGravity(android.view.Gravity.TOP);
-        content.setText("# Nouveau skill\n\nUse when ...\n");
+        content.setText("# New skill\n\nUse when ...\n");
         box.addView(content);
         new AlertDialog.Builder(a)
-                .setTitle("Nouveau skill")
+                .setTitle("New skill")
                 .setView(new ScrollView(a) {{ addView(box); }})
-                .setPositiveButton("Créer", (d, w) -> {
+                .setPositiveButton("Create", (d, w) -> {
                     String slug = slug(name.getText().toString().trim());
                     if (slug.isEmpty()) {
-                        Toast.makeText(a, "Nom requis", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(a, "Name required", Toast.LENGTH_SHORT).show();
                         return;
                     }
                     writeFile(new File(new File(skillsDir(), slug), "SKILL.md"),
@@ -369,7 +460,7 @@ public final class ControlCenter {
                     Logger.i("control: skill created " + slug);
                     showSkills(a);
                 })
-                .setNegativeButton("Annuler", null)
+                .setNegativeButton("Cancel", null)
                 .show();
     }
 
@@ -417,13 +508,13 @@ public final class ControlCenter {
         LinearLayout box = column(a);
         List<String> names = mcpNames(a);
         if (names.isEmpty()) {
-            note(a, box, "Aucun serveur MCP déclaré. Le serveur android est géré "
-                    + "par Attc Code.");
+            note(a, box, "No MCP servers declared. The android server is managed "
+                    + "by Attc Code.");
         }
         for (final String name : names) {
             box.addView(item(a, name, v -> new AlertDialog.Builder(a)
-                    .setTitle("Supprimer le serveur MCP " + name + " ?")
-                    .setPositiveButton("Supprimer", (d, w) -> {
+                    .setTitle("Delete MCP server " + name + "?")
+                    .setPositiveButton("Delete", (d, w) -> {
                         JSONObject root = readConfig(a);
                         JSONObject mcp = root.optJSONObject("mcp");
                         JSONObject servers = mcp == null ? null : mcp.optJSONObject("servers");
@@ -431,36 +522,36 @@ public final class ControlCenter {
                             servers.remove(name);
                             writeConfig(a, root);
                         }
-                        Toast.makeText(a, "Serveur supprimé", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(a, "Server deleted", Toast.LENGTH_SHORT).show();
                         showMcp(a);
                     })
-                    .setNegativeButton("Annuler", null)
+                    .setNegativeButton("Cancel", null)
                     .show()));
         }
-        box.addView(item(a, "+ Ajouter un serveur MCP", v -> showNewMcp(a)));
-        showDialog(a, "Serveurs MCP (" + names.size() + ")", box);
+        box.addView(item(a, "+ Add MCP server", v -> showNewMcp(a)));
+        showDialog(a, "MCP servers (" + names.size() + ")", box);
     }
 
     private static void showNewMcp(final Activity a) {
         LinearLayout box = column(a);
         final EditText name = new EditText(a);
-        name.setHint("Nom (ex. filesystem)");
+        name.setHint("Name (e.g. filesystem)");
         name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         box.addView(name);
         final EditText cmd = new EditText(a);
-        cmd.setHint("Commande (ex. npx -y @modelcontextprotocol/server-filesystem /root)");
+        cmd.setHint("Command (e.g. npx -y @modelcontextprotocol/server-filesystem /root)");
         cmd.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         box.addView(cmd);
-        note(a, box, "Ajouté dans mcp.servers.<nom> avec type=local, "
-                + "disabled=false. La commande est découpée sur les espaces.");
+        note(a, box, "Written to mcp.servers.<name> with type=local, "
+                + "disabled=false. The command is split on spaces.");
         new AlertDialog.Builder(a)
-                .setTitle("Nouveau serveur MCP")
+                .setTitle("New MCP server")
                 .setView(new ScrollView(a) {{ addView(box); }})
-                .setPositiveButton("Ajouter", (d, w) -> {
+                .setPositiveButton("Add", (d, w) -> {
                     String key = name.getText().toString().trim();
                     String line = cmd.getText().toString().trim();
                     if (key.isEmpty() || line.isEmpty()) {
-                        Toast.makeText(a, "Nom et commande requis", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(a, "Name and command required", Toast.LENGTH_SHORT).show();
                         return;
                     }
                     try {
@@ -487,13 +578,13 @@ public final class ControlCenter {
                         mcp.put("servers", servers);
                         root.put("mcp", mcp);
                         writeConfig(a, root);
-                        Toast.makeText(a, "Serveur ajouté", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(a, "Server added", Toast.LENGTH_SHORT).show();
                     } catch (Exception e) {
-                        Toast.makeText(a, "Échec : " + e, Toast.LENGTH_LONG).show();
+                        Toast.makeText(a, "Failed: " + e, Toast.LENGTH_LONG).show();
                     }
                     showMcp(a);
                 })
-                .setNegativeButton("Annuler", null)
+                .setNegativeButton("Cancel", null)
                 .show();
     }
 
@@ -512,11 +603,11 @@ public final class ControlCenter {
         final SeekBar bar = new SeekBar(a);
         bar.setMax(25); // 5..30 sp
         bar.setProgress(Math.round(fontSize(a)) - 5);
-        label.setText("Taille : " + Math.round(fontSize(a)) + " sp");
+        label.setText("Size: " + Math.round(fontSize(a)) + " sp");
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar b, int progress, boolean fromUser) {
-                label.setText("Taille : " + (progress + 5) + " sp");
+                label.setText("Size: " + (progress + 5) + " sp");
             }
 
             @Override
@@ -530,9 +621,8 @@ public final class ControlCenter {
         });
         box.addView(label);
         box.addView(bar);
-        note(a, box, "Prend effet au prochain démarrage du terminal (ou par "
-                + "pincement sur l'écran).");
-        showDialog(a, "Taille de police", box);
+        note(a, box, "Applies the next time the terminal starts (or pinch the screen).");
+        showDialog(a, "Font size", box);
     }
 
     // ------------------------------------------------------------------ utils
@@ -621,7 +711,7 @@ public final class ControlCenter {
         new AlertDialog.Builder(a)
                 .setTitle(title)
                 .setView(scroll)
-                .setNegativeButton("Fermer", null)
+                .setNegativeButton("Close", null)
                 .show();
     }
 
